@@ -1,0 +1,6 @@
+{
+  "name": "NEMO",
+  "description": "NEMO — Everyday Money & AI Financial Companion built with React Native, Expo, Node.js, and Firebase.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

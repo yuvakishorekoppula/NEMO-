@@ -1,0 +1,35 @@
+{
+  "expo": {
+    "name": "NEMO",
+    "slug": "nemo-money-companion",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "nemo",
+    "userInterfaceStyle": "automatic",
+    "icon": "./public/pwa-512x512.png",
+    "splash": {
+      "image": "./public/assets/aistudio/image_2f1c117f.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#FAF8F5"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.nemo.finance"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./public/pwa-512x512.png",
+        "backgroundColor": "#FAF8F5"
+      },
+      "package": "com.nemo.finance"
+    },
+    "web": {
+      "bundler": "metro",
+      "favicon": "./public/icon.svg"
+    },
+    "plugins": [
+      "expo-document-picker",
+      "expo-notifications"
+    ]
+  }
+}

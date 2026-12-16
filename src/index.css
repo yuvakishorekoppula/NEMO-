@@ -1,0 +1,68 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  html, body, #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: #FAF8F5;
+    color: #0F172A;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  html.dark, html.dark body, html.dark #root {
+    background-color: #0D1514;
+    color: #F1F5F4;
+  }
+}
+
+.font-display {
+  font-family: 'Plus Jakarta Sans', 'DM Sans', sans-serif;
+}
+
+.font-mono-num {
+  font-family: 'JetBrains Mono', monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes nemoFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes nemoSparkle {
+  0%, 100% { opacity: 0.45; transform: scale(0.92) rotate(0deg); }
+  50% { opacity: 1; transform: scale(1.12) rotate(12deg); }
+}
+
+@keyframes nemoCoinDrop {
+  0% { opacity: 0; transform: translateY(-22px) scale(0.7); }
+  30% { opacity: 1; transform: translateY(-4px) scale(1.1); }
+  100% { opacity: 0; transform: translateY(18px) scale(0.85); }
+}
+
+.animate-nemo-float {
+  animation: nemoFloat 3.4s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+.animate-nemo-sparkle {
+  animation: nemoSparkle 2.2s ease-in-out infinite;
+}
+
+.animate-coin-drop {
+  animation: nemoCoinDrop 1.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-nemo-float,
+  .animate-nemo-sparkle,
+  .animate-coin-drop {
+    animation: none !important;
+  }
+}
