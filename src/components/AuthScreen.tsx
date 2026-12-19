@@ -24,9 +24,18 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onBack, onStartDemo }) =
       await signInWithPopup(auth, googleProvider);
       void triggerHaptic('success');
     } catch (err) {
+      const code = (err as { code?: string } | null)?.code || '';
       const msg = err instanceof Error ? err.message : 'Unable to sign in right now.';
-      if (msg.includes('popup-closed-by-user')) {
+      if (code === 'auth/popup-closed-by-user' || msg.includes('popup-closed-by-user')) {
         setErrorMsg('Sign-in popup was closed before completing. Tap below to try again, or try the sample profile.');
+      } else if (code === 'auth/popup-blocked' || msg.includes('popup-blocked')) {
+        setErrorMsg('Your browser blocked the sign-in popup. Please allow popups for this site and tap Continue with Google again.');
+      } else if (code === 'auth/unauthorized-domain' || msg.includes('unauthorized-domain')) {
+        setErrorMsg('This domain is not yet authorized for Google Sign-In. Add it in Firebase Console → Authentication → Settings → Authorized domains.');
+      } else if (code === 'auth/network-request-failed' || msg.includes('network-request-failed')) {
+        setErrorMsg('Network error during sign-in. Check your internet connection and try again.');
+      } else if (code === 'auth/cancelled-popup-request') {
+        setErrorMsg('Another sign-in popup was opened. Complete or close it and try again.');
       } else {
         setErrorMsg(msg);
       }

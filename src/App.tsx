@@ -23,6 +23,7 @@ import {
 import { NemoCharacter } from './components/NemoCharacter';
 import { NemoChatView } from './components/NemoChatView';
 import { OnboardingFlow } from './components/OnboardingFlow';
+import { OfflineIndicator } from './components/PWAHelpers';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import { auth } from './services/firebase';
 import { showSystemNotification, triggerHaptic } from './services/hapticsAndNotifications';
@@ -66,6 +67,7 @@ import {
   SavingsGoal,
   UserProfile,
 } from './types';
+import { apiUrl } from './utils/api';
 import { getReadableErrorMessage } from './utils/financeValidation';
 
 /* ------------------------------------------------------------------
@@ -167,9 +169,13 @@ function NemoAppInner() {
     const params = new URLSearchParams(window.location.search);
     const screen = params.get('screen') as AppTab | null;
     const filter = params.get('filter');
+    const action = params.get('action');
     if (screen && ['dashboard', 'activity', 'nemo', 'budgets'].includes(screen)) {
       setActiveTab(screen);
       if (filter) setActivityFilter(filter);
+    }
+    if (action === 'quicklog') {
+      setQuickLogOpen(true);
     }
 
     const onSwMessage = (event: MessageEvent) => {
@@ -223,10 +229,14 @@ function NemoAppInner() {
     return () => unsub();
   }, [loadUserWorkspace]);
 
-  // Sync dark theme class on document root
+  // Sync dark theme class & browser theme-color meta tag
   const dark = workspace?.profile.theme === 'dark';
   useEffect(() => {
     document.documentElement.classList.toggle('dark', Boolean(dark));
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', dark ? '#0D1514' : '#FAF8F5');
+    }
   }, [dark]);
 
   // Persist to database FIRST, then update React state only after persistence succeeds
@@ -274,7 +284,7 @@ function NemoAppInner() {
           snap.budgets,
           snap.goals
         );
-        const res = await fetch('/api/ai/insights', {
+        const res = await fetch(apiUrl('/api/ai/insights'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1001,6 +1011,8 @@ function NemoAppInner() {
           </Pressable>
         </View>
       </View>
+
+      <OfflineIndicator dark={Boolean(dark)} />
 
       {/* Main Active Screen */}
       <View style={styles.mainContent}>

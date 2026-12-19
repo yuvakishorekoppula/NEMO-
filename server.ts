@@ -1,14 +1,26 @@
 import 'dotenv/config';
 import express from 'express';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI } from '@google/genai';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
+
+function parseAllowedOrigins(): Set<string> {
+  const origins = new Set<string>();
+  const rawList = [process.env.ALLOWED_ORIGINS || '', process.env.APP_URL || ''].join(',');
+  for (const part of rawList.split(',')) {
+    const trimmed = part.trim().replace(/\/+$/, '');
+    if (trimmed) {
+      origins.add(trimmed);
+    }
+  }
+  return origins;
+}
 
 const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY,
@@ -81,6 +93,10 @@ async function createTextInteractionWithFallback<T>(
           await new Promise((r) => setTimeout(r, 650));
           continue;
         }
+        if (model === PRIMARY_TEXT_MODEL && isTransientServerError(err)) {
+          hydrogenCooldownUntil = Date.now() + HYDROGEN_COOLDOWN_MS;
+          break;
+        }
         throw err;
       }
     }
@@ -114,13 +130,22 @@ function formatGeminiError(err: unknown): { status: number; message: string } {
   if (msg.includes('PERMISSION_DENIED') || msg.includes('API_KEY_INVALID') || msg.includes('401') || msg.includes('403')) {
     return {
       status: 403,
-      message: 'Please verify your Gemini API key in the Settings > Secrets panel.',
+      message:
+        process.env.NODE_ENV === 'production'
+          ? 'AI authentication failed. Please verify the server GEMINI_API_KEY configuration.'
+          : 'Please verify your Gemini API key in the Settings > Secrets panel.',
     };
   }
   if (isRateLimitError(err)) {
     return {
       status: 429,
       message: 'AI rate limit reached right now. Please wait a few seconds and try again.',
+    };
+  }
+  if (isTransientServerError(err)) {
+    return {
+      status: 503,
+      message: 'AI service is temporarily busy. Please try again in a few seconds.',
     };
   }
   return {
@@ -131,10 +156,69 @@ function formatGeminiError(err: unknown): { status: number; message: string } {
 
 async function startServer() {
   const app = express();
+  const isProd = process.env.NODE_ENV === 'production';
+  const allowedOrigins = parseAllowedOrigins();
+
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1);
+
+  // Baseline security headers (preserve popups for Firebase Google Sign-In)
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    next();
+  });
+
+  // Explicit CORS allowlist for cross-origin API calls (same-origin always allowed)
+  app.use('/api', (req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin) {
+      const normalizedOrigin = origin.replace(/\/+$/, '');
+      const requestHost = req.get('host');
+      const isSameHost =
+        Boolean(requestHost) &&
+        (normalizedOrigin === `https://${requestHost}` || normalizedOrigin === `http://${requestHost}`);
+      const isAllowed =
+        isSameHost ||
+        allowedOrigins.has(normalizedOrigin) ||
+        (!isProd && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(normalizedOrigin));
+
+      if (isAllowed) {
+        res.setHeader('Access-Control-Allow-Origin', origin);
+        res.setHeader('Vary', 'Origin');
+        res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization');
+        if (req.method === 'OPTIONS') {
+          return res.status(204).end();
+        }
+      } else if (req.method === 'OPTIONS') {
+        return res.status(403).json({ error: 'Origin not allowed by CORS policy.' });
+      }
+    }
+    return next();
+  });
+
   app.use(express.json({ limit: '15mb' }));
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, service: 'nemo-api' });
+    res.json({
+      ok: true,
+      service: 'nemo-api',
+      environment: isProd ? 'production' : 'development',
+      aiConfigured: Boolean(process.env.GEMINI_API_KEY),
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  // Fail fast with clear JSON when GEMINI_API_KEY is missing, without blocking /api/health
+  app.use('/api/ai', (_req, res, next) => {
+    if (!process.env.GEMINI_API_KEY) {
+      return res.status(503).json({
+        error: 'AI service is not configured on this server. Set GEMINI_API_KEY in the server environment.',
+      });
+    }
+    return next();
   });
 
   // 1. Parse PDF, Image, or CSV bank statement
@@ -143,6 +227,9 @@ async function startServer() {
       const { fileName, mimeType, base64Data, textContent } = req.body ?? {};
       if (!base64Data && !textContent) {
         return res.status(400).json({ error: 'No statement file data provided.' });
+      }
+      if (!textContent && typeof base64Data !== 'string') {
+        return res.status(400).json({ error: 'Invalid statement file payload.' });
       }
 
       const instruction =
@@ -242,7 +329,7 @@ async function startServer() {
   app.post('/api/ai/voice-onboard', async (req, res) => {
     try {
       const { audioBase64, mimeType, currentStep, existingDraft } = req.body ?? {};
-      if (!audioBase64) {
+      if (!audioBase64 || typeof audioBase64 !== 'string') {
         return res.status(400).json({ error: 'No audio recording received.' });
       }
 
@@ -449,7 +536,8 @@ async function startServer() {
 
     try {
       const { message, history, financialSnapshot, recentConversationSummaries } = req.body ?? {};
-      if (!message || !String(message).trim()) {
+      const cleanMessage = String(message ?? '').trim().slice(0, 4000);
+      if (!cleanMessage) {
         res.write(`data: ${JSON.stringify({ error: 'Message cannot be empty.' })}\n\n`);
         return res.end();
       }
@@ -483,24 +571,29 @@ async function startServer() {
         system_instruction: systemInstruction,
         input: [
           ...formattedHistory,
-          { type: 'user_input', content: [{ type: 'text', text: String(message) }] },
+          { type: 'user_input', content: [{ type: 'text', text: cleanMessage }] },
         ],
         stream: true,
         store: false,
       }));
 
       for await (const event of stream) {
+        if (res.writableEnded || res.destroyed) break;
         if (event.event_type === 'step.delta' && event.delta?.type === 'text' && event.delta.text) {
           res.write(`data: ${JSON.stringify({ delta: event.delta.text })}\n\n`);
         }
       }
 
-      res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
-      res.end();
+      if (!res.writableEnded && !res.destroyed) {
+        res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+        res.end();
+      }
     } catch (err) {
       const { message: errMsg } = formatGeminiError(err);
-      res.write(`data: ${JSON.stringify({ error: errMsg })}\n\n`);
-      res.end();
+      if (!res.writableEnded && !res.destroyed) {
+        res.write(`data: ${JSON.stringify({ error: errMsg })}\n\n`);
+        res.end();
+      }
     }
   });
 
@@ -556,13 +649,45 @@ async function startServer() {
     }
   });
 
-  if (process.env.NODE_ENV === 'production') {
-    const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
+  // Always return JSON 404 for unknown /api/* endpoints instead of falling through to SPA HTML
+  app.all('/api/*', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
+  if (isProd) {
+    // Support running either from dist/server.mjs (__dirname === dist) or root server.ts
+    const distPath = fs.existsSync(path.join(__dirname, 'index.html'))
+      ? __dirname
+      : path.resolve(__dirname, 'dist');
+
+    app.use(
+      express.static(distPath, {
+        index: false,
+        setHeaders: (res, filePath) => {
+          const base = path.basename(filePath);
+          if (
+            base === 'index.html' ||
+            base === 'sw.js' ||
+            base === 'registerSW.js' ||
+            base === 'manifest.webmanifest' ||
+            base === 'sw-notifications.js'
+          ) {
+            res.setHeader('Cache-Control', 'no-cache');
+          } else if (
+            filePath.includes(`${path.sep}assets${path.sep}`) ||
+            /^workbox-[a-z0-9]+\.js$/i.test(base)
+          ) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          }
+        },
+      })
+    );
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   } else {
+    const { createServer: createViteServer } = await import('vite');
     const vitePromise = createViteServer({
       server: { middlewareMode: true, hmr: false, ws: false },
       appType: 'spa',
@@ -602,9 +727,47 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`NEMO server listening on http://localhost:${PORT}`);
+  // Return structured JSON for malformed JSON bodies, oversized uploads, or unhandled errors
+  app.use(
+    (
+      err: { status?: number; statusCode?: number; type?: string; message?: string },
+      req: express.Request,
+      res: express.Response,
+      next: express.NextFunction
+    ) => {
+      if (res.headersSent) return next(err);
+      if (
+        err?.type === 'entity.parse.failed' ||
+        (err instanceof SyntaxError && (err as { status?: number }).status === 400)
+      ) {
+        return res.status(400).json({ error: 'Invalid JSON request body.' });
+      }
+      if (err?.type === 'entity.too.large' || err?.status === 413) {
+        return res.status(413).json({ error: 'Request payload exceeds the 15 MB limit.' });
+      }
+      if (req.path.startsWith('/api/')) {
+        return res.status(err?.statusCode || err?.status || 500).json({
+          error: isProd ? 'Internal server error.' : err?.message || 'Internal server error.',
+        });
+      }
+      return next(err);
+    }
+  );
+
+  const server = app.listen(PORT, '0.0.0.0', () => {
+    console.log(`NEMO server listening on port ${PORT} (${isProd ? 'production' : 'development'})`);
   });
+
+  // Graceful shutdown for Cloud Run SIGTERM/SIGINT lifecycle
+  const shutdown = (signal: string) => {
+    console.log(`Received ${signal}, shutting down gracefully...`);
+    server.close(() => {
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(0), 8000).unref();
+  };
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
 startServer();

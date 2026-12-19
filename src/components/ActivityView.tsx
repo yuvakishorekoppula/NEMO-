@@ -24,6 +24,7 @@ import {
   PaymentFrequency,
   UserProfile,
 } from '../types';
+import { apiUrl } from '../utils/api';
 import {
   getReadableErrorMessage,
   todayIsoDate,
@@ -304,7 +305,7 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
     setNlLoading(true);
     setNlError(null);
     try {
-      const res = await fetch('/api/ai/parse-expense', {
+      const res = await fetch(apiUrl('/api/ai/parse-expense'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: nlInput.trim(), currency: profile.currency }),

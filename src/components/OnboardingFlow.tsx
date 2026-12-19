@@ -29,6 +29,7 @@ import {
   OnboardingStepId,
   UserProfile,
 } from '../types';
+import { apiUrl } from '../utils/api';
 import { getReadableErrorMessage, parseMoneyInput, todayIsoDate } from '../utils/financeValidation';
 import { NemoCharacter } from './NemoCharacter';
 
@@ -224,7 +225,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
       setStatementStatus('extracting');
       setStatementStatusText('Extracting dates, descriptions, amounts & categories...');
 
-      const apiRes = await fetch('/api/ai/parse-statement', {
+      const apiRes = await fetch(apiUrl('/api/ai/parse-statement'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -312,7 +313,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
             reader.readAsDataURL(blob);
           });
 
-          const res = await fetch('/api/ai/voice-onboard', {
+          const res = await fetch(apiUrl('/api/ai/voice-onboard'), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({

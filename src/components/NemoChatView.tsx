@@ -34,6 +34,7 @@ import {
   SavingsGoal,
   UserProfile,
 } from '../types';
+import { apiUrl } from '../utils/api';
 import { getReadableErrorMessage } from '../utils/financeValidation';
 import { NemoCharacter } from './NemoCharacter';
 
@@ -267,7 +268,7 @@ export const NemoChatView: React.FC<NemoChatViewProps> = ({
         .slice(0, 4)
         .map((t) => ({ title: t.title, summary: t.summary }));
 
-      const res = await fetch('/api/ai/chat', {
+      const res = await fetch(apiUrl('/api/ai/chat'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

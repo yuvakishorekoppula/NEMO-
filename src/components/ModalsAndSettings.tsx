@@ -49,6 +49,7 @@ import {
   SavingsGoal,
   UserProfile,
 } from '../types';
+import { apiUrl } from '../utils/api';
 import {
   getReadableErrorMessage,
   parseMoneyInput,
@@ -57,6 +58,7 @@ import {
   validateIncomeDraft,
 } from '../utils/financeValidation';
 import { NemoCharacter } from './NemoCharacter';
+import { PWAInstallCard } from './PWAHelpers';
 
 /* ------------------------------------------------------------------
    1. Quick Log Modal (Smart AI Sentence OR Manual Entry)
@@ -102,7 +104,7 @@ export const QuickLogModal: React.FC<QuickLogModalProps> = ({
     setSmartLoading(true);
     setErrorMsg(null);
     try {
-      const res = await fetch('/api/ai/parse-expense', {
+      const res = await fetch(apiUrl('/api/ai/parse-expense'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: smartText.trim(), currency: profile.currency }),
@@ -479,7 +481,7 @@ export const PurchaseCheckModal: React.FC<PurchaseCheckModalProps> = ({
     setResult(null);
     try {
       const summary = computeFinancialSummary(profile, incomes, expenses, budgets, goals);
-      const res = await fetch('/api/ai/purchase-check', {
+      const res = await fetch(apiUrl('/api/ai/purchase-check'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -840,11 +842,6 @@ export const AlertsModal: React.FC<AlertsModalProps> = ({
 /* ------------------------------------------------------------------
    4. Comprehensive User Settings Modal (Section 9)
 ------------------------------------------------------------------ */
-interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
-}
-
 interface SettingsModalProps {
   visible: boolean;
   profile: UserProfile;
@@ -891,7 +888,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [notifPerm, setNotifPerm] = useState(getNotificationPermissionState());
   const [confirmClearChats, setConfirmClearChats] = useState(false);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
-  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
   const [saving, setSaving] = useState(false);
   const [settingsError, setSettingsError] = useState<string | null>(null);
@@ -905,15 +901,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setSavingsTarget(String(profile.savingsTargetAmount));
     setSettingsError(null);
   }, [profile, visible]);
-
-  useEffect(() => {
-    const handler = (e: Event) => {
-      e.preventDefault();
-      setInstallPrompt(e as BeforeInstallPromptEvent);
-    };
-    window.addEventListener('beforeinstallprompt', handler);
-    return () => window.removeEventListener('beforeinstallprompt', handler);
-  }, []);
 
   const cardBg = dark ? '#14201E' : '#FFFFFF';
   const subtleBg = dark ? '#1B2B28' : '#ECEAE4';
@@ -1166,21 +1153,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </View>
 
             {/* 4. Install App (PWA) */}
-            {installPrompt && (
-              <Pressable
-                onPress={async () => {
-                  await installPrompt.prompt();
-                  await installPrompt.userChoice;
-                  setInstallPrompt(null);
-                }}
-                style={[styles.outlineBtn, { borderColor: '#0D7A6F' }]}
-              >
-                <Download size={16} color="#0D7A6F" />
-                <Text style={{ fontSize: 13, fontWeight: '600', color: '#0D7A6F' }}>
-                  Install NEMO app to home screen
-                </Text>
-              </Pressable>
-            )}
+            <PWAInstallCard dark={dark} />
 
             {/* 5. Conversation History Management */}
             <View style={{ gap: 8 }}>

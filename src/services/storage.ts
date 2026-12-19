@@ -2,6 +2,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  enableNetwork,
   getDoc,
   getDocs,
   limit,
@@ -160,7 +161,19 @@ export async function loadFirestoreWorkspace(userId: string, fallbackName: strin
   let profile: UserProfile | null = null;
 
   try {
-    const snap = await getDoc(doc(db, 'users', userId));
+    let snap;
+    try {
+      snap = await getDoc(doc(db, 'users', userId));
+    } catch (firstErr) {
+      const firstMsg = firstErr instanceof Error ? firstErr.message.toLowerCase() : '';
+      if (firstMsg.includes('offline') || firstMsg.includes('unavailable')) {
+        await enableNetwork(db).catch(() => {});
+        await new Promise((r) => setTimeout(r, 800));
+        snap = await getDoc(doc(db, 'users', userId));
+      } else {
+        throw firstErr;
+      }
+    }
     if (snap.exists()) {
       const d = snap.data();
       profile = {
