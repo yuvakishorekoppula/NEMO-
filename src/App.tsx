@@ -68,6 +68,11 @@ import {
   UserProfile,
 } from './types';
 import { apiUrl } from './utils/api';
+import {
+  downloadFinanceCsv,
+  downloadFinanceJsonBackup,
+  downloadFinanceReport,
+} from './utils/exportFinance';
 import { getReadableErrorMessage } from './utils/financeValidation';
 
 /* ------------------------------------------------------------------
@@ -818,15 +823,19 @@ function NemoAppInner() {
     setSettingsOpen(false);
   };
 
-  const handleExportData = () => {
+  const handleExportCsv = () => {
     if (!workspace) return;
-    const blob = new Blob([JSON.stringify(workspace, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `nemo-finance-export-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadFinanceCsv(workspace);
+  };
+
+  const handleExportReport = () => {
+    if (!workspace) return;
+    downloadFinanceReport(workspace);
+  };
+
+  const handleExportJson = () => {
+    if (!workspace) return;
+    downloadFinanceJsonBackup(workspace);
   };
 
   const handleSendTestNotification = async () => {
@@ -1242,7 +1251,9 @@ function NemoAppInner() {
         onReopenOnboarding={() => setForceOnboarding(true)}
         onOpenChatHistory={() => setActiveTab('nemo')}
         onClearConversations={handleClearConversations}
-        onExportData={handleExportData}
+        onExportCsv={handleExportCsv}
+        onExportReport={handleExportReport}
+        onExportJson={handleExportJson}
         onResetSampleData={async () => {
           const fresh = resetDemoWorkspace(false);
           workspaceRef.current = fresh;

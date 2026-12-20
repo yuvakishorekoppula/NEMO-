@@ -854,7 +854,9 @@ interface SettingsModalProps {
   onReopenOnboarding: () => void;
   onOpenChatHistory: () => void;
   onClearConversations: () => Promise<void>;
-  onExportData: () => void;
+  onExportCsv: () => void;
+  onExportReport: () => void;
+  onExportJson: () => void;
   onResetSampleData: () => Promise<void>;
   onClearAllData: () => Promise<void>;
   onSendTestNotification: () => Promise<void>;
@@ -873,7 +875,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onReopenOnboarding,
   onOpenChatHistory,
   onClearConversations,
-  onExportData,
+  onExportCsv,
+  onExportReport,
+  onExportJson,
   onResetSampleData,
   onClearAllData,
   onSendTestNotification,
@@ -1202,10 +1206,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <Text style={{ fontSize: 12, color: textMuted }}>
                 Signed in as: {isDemoMode ? 'Sample Profile (local browser storage)' : userEmail || 'Google Account'}
               </Text>
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                <Pressable onPress={onExportData} style={[styles.outlineBtn, { flex: 1, borderColor: borderHairline }]}>
+              <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                <Pressable
+                  onPress={onExportCsv}
+                  style={[styles.outlineBtn, { flex: 1, minWidth: 120, borderColor: '#0D7A6F', backgroundColor: 'rgba(13, 122, 111, 0.08)' }]}
+                >
+                  <FileSpreadsheet size={14} color="#0D7A6F" />
+                  <Text style={{ fontSize: 12, fontWeight: '600', color: '#0D7A6F' }}>Export CSV</Text>
+                </Pressable>
+                <Pressable
+                  onPress={onExportReport}
+                  style={[styles.outlineBtn, { flex: 1, minWidth: 120, borderColor: borderHairline }]}
+                >
                   <Download size={14} color={textPrimary} />
-                  <Text style={{ fontSize: 12, fontWeight: '600', color: textPrimary }}>Export JSON</Text>
+                  <Text style={{ fontSize: 12, fontWeight: '600', color: textPrimary }}>Export Report</Text>
+                </Pressable>
+              </View>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <Pressable onPress={onExportJson} style={[styles.outlineBtn, { flex: 1, borderColor: borderHairline }]}>
+                  <Download size={13} color={textMuted} />
+                  <Text style={{ fontSize: 11, fontWeight: '600', color: textMuted }}>Raw JSON Backup</Text>
                 </Pressable>
                 {isDemoMode && (
                   <Pressable onPress={onResetSampleData} style={[styles.outlineBtn, { flex: 1, borderColor: borderHairline }]}>
@@ -1214,6 +1234,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </Pressable>
                 )}
               </View>
+              <Text style={{ fontSize: 11, color: textMuted, lineHeight: 15 }}>
+                CSV opens directly in Excel or Google Sheets. Report opens as a formatted statement you can print or save as PDF.
+              </Text>
               {!confirmClearAll ? (
                 <Pressable
                   onPress={() => setConfirmClearAll(true)}
